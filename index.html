@@ -440,7 +440,7 @@ const PTYPES = {
   guinea:{en:'Guinea fowl',fr:'Pintades',code:'GUI',end:112,birdPrice:150,stages:{en:['Keets','Growing','Ready to sell'],fr:['Pintadeaux','Croissance','Prêtes à vendre']},cuts:[28,112]},
   turkey:{en:'Turkeys',fr:'Dindes',code:'TUR',end:140,birdPrice:450,stages:{en:['Poults','Growing','Finishing','Ready to sell'],fr:['Dindonneaux','Croissance','Finition','Prêtes à vendre']},cuts:[28,98,140]},
   quail:{en:'Quails (for eggs)',fr:'Cailles (pour les œufs)',code:'QUA',end:42,eggPrice:1.5,layRate:0.8,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[14,35,42]},
-  orpington:{en:'Orpington chickens',fr:'Poules Orpington',code:'ORP',purpose:'both',end:168,birdPrice:250,eggPrice:2.5,layRate:0.55,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,154,168]},
+  orpington:{en:'Orpington chickens',fr:'Poules Orpington',code:'ORP',purpose:'both',end:168,birdPrice:2000,eggPrice:2.5,layRate:0.55,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,154,168]},
   brahma:{en:'Brahma chickens',fr:'Poules Brahma',code:'BRA',purpose:'both',end:196,birdPrice:350,eggPrice:2.5,layRate:0.45,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,182,196]}
 };
 const ETYPES = {
@@ -2954,7 +2954,7 @@ if(NATIVE && NATIVE.App){ NATIVE.App.addListener('backButton', ()=>{
 if(WIDE.matches) tab='home';
 setTimeout(()=>{ loadLicence(); if(!S.account && !S.skipLogin) sheet('login'); else if(S.account) setTimeout(()=>{ cloudCheck(false); cloudBackup(false); }, 2500); }, 0);
 // Anonymous visit counter: one small note per device per day (date, phone/computer, language, sections used). No names, records or places.
-const APP_V='0.16.6';
+const APP_V='0.16.7';
 async function countVisit(){ try{ if(!serverOn() || !navigator.onLine) return; const today=new Date().toISOString().slice(0,10); let st={}; try{ st=JSON.parse(localStorage.getItem('shm_visit')||'{}'); }catch(e){}
     if(st.day===today) return; if(!st.dev){ const a=new Uint8Array(12); crypto.getRandomValues(a); st.dev='d'+[...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
     const secs = S.example ? ['example'] : [...new Set((S.records||[]).map(r=>{ try{ return entOf(r); }catch(e){ return null; } }).filter(Boolean))].slice(0,8);
