@@ -441,7 +441,7 @@ const PTYPES = {
   turkey:{en:'Turkeys',fr:'Dindes',code:'TUR',end:140,birdPrice:450,stages:{en:['Poults','Growing','Finishing','Ready to sell'],fr:['Dindonneaux','Croissance','Finition','Prêtes à vendre']},cuts:[28,98,140]},
   quail:{en:'Quails (for eggs)',fr:'Cailles (pour les œufs)',code:'QUA',end:42,eggPrice:1.5,layRate:0.8,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[14,35,42]},
   orpington:{en:'Orpington chickens',fr:'Poules Orpington',code:'ORP',purpose:'both',end:168,birdPrice:2000,eggPrice:2.5,layRate:0.55,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,154,168]},
-  brahma:{en:'Brahma chickens',fr:'Poules Brahma',code:'BRA',purpose:'both',end:196,birdPrice:350,eggPrice:2.5,layRate:0.45,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,182,196]}
+  brahma:{en:'Brahma chickens',fr:'Poules Brahma',code:'BRA',purpose:'both',end:196,birdPrice:2000,eggPrice:2.5,layRate:0.45,stages:{en:['Chicks','Growing','Point of lay','Laying'],fr:['Poussins','Croissance','Début de ponte','En ponte']},cuts:[42,182,196]}
 };
 const ETYPES = {
   pump:{en:'Water pump',fr:'Pompe à eau',every:90}, sprayer:{en:'Sprayer',fr:'Pulvérisateur',every:60},
@@ -520,7 +520,8 @@ const RATIO = {orpington:'8–10',brahma:'8–10',village:'10–12',layer:'10–
 const ROOST_GUESS = {layer:100,layduck:150,quail:30};
 const roostOk = k => !['broiler','duck'].includes(k);
 const roostPrice = k => { const o=((S.prices||{})[k]||{}).roost; if(o!=null) return o; const T=PTYPES[k]||{}; return ROOST_GUESS[k] ?? T.birdPrice ?? 100; };
-const flockValue = (f,s) => s.hens*((PTYPES[f.type]||{}).birdPrice||0) + s.roosters*roostPrice(f.type);
+const ageShare = (f,s) => { const end=(PTYPES[f.type]||{}).end||1; return Math.min(1,Math.max(0.1,(s.age||0)/end)); };
+const flockValue = (f,s) => (s.hens*((PTYPES[f.type]||{}).birdPrice||0) + s.roosters*roostPrice(f.type))*ageShare(f,s);
 /* ---------- Hatchery ---------- */
 const INCUB = {chicken:21,duck:28,muscovy:35,guinea:28,turkey:28,quail:17};
 const eggKind = k => k==='muscovy' ? 'muscovy' : ['guinea','turkey','quail'].includes(k) ? k : isDuck(k) ? 'duck' : 'chicken';
@@ -541,9 +542,14 @@ function hTasks(b){
   S.tasks=(S.tasks||[]).filter(x=>!(x.hatch===b.id && !x.done));
   if(b.hatched!=null) return;
   const st=hStat(b), from=new Date(b.set+'T12:00:00'), k=eggName(b.type), n=b.eggs-(b.clear||0);
-  [[st.c1,'hTCandle'],[st.c2,'hTCandle'],[st.lock,'hTLock'],[st.N,'hTHatch']].forEach(([day,key],i)=>{
-    if(i<2 && (b.candled||[]).length>i) return;
-    S.tasks.push({id:id(),ent:'poultry',date:addDays(day,from),plot:'',hatch:b.id,text:t(key).replace('{k}',k).replace('{n}',n),done:false}); });
+  const today=iso(TODAY);
+  [[st.c1,'hTCandle','candle'],[st.c2,'hTCandle','candle'],[st.lock,'hTLock','lock'],[st.N,'hTHatch','hatch']].forEach(([day,key,hk],i)=>{
+    if(i<2 && (b.candled||[]).length>i) return; let date=addDays(day,from);
+    if(date<today){ // late entry: no reminders in the past
+      if(hk==='lock') return;
+      if(hk==='candle'){ if(today>=addDays(st.lock,from) || S.tasks.some(x=>x.hatch===b.id&&x.hk==='candle'&&!x.done)) return; }
+      date=today; }
+    S.tasks.push({id:id(),ent:'poultry',date,plot:'',hatch:b.id,hk,text:t(key).replace('{k}',k).replace('{n}',n),done:false}); });
 }
 const SEXW = {chicken:6,duck:8,muscovy:8,guinea:10,turkey:8,quail:3};
 const hActive = () => (S.hatch||[]).filter(b=>b.hatched==null);
@@ -815,6 +821,7 @@ Object.assign(T, {sw:{"tabToday": "Leo", "tabPlots": "Mashamba", "tabFinance": "
 Object.assign(T.en,{"hatchBtn": "Hatchery", "hatchTitle": "Hatchery", "hatchIntro": "Eggs you are hatching in an incubator or under a broody hen. Shemiko works out the hatch day and reminds you when to candle the eggs and when to stop turning them.", "hSet": "Set eggs", "hEditT": "Edit egg batch", "hKind": "Type of eggs", "hHow": "Hatched by", "hInc": "Incubator", "hHen": "Broody hen", "hEggs": "Eggs set", "hSetOn": "Set on", "hCost": "Cost of the eggs (optional)", "hCostHint": "If you bought fertile eggs, type the price and Shemiko adds it to your poultry costs.", "hDueOn": "hatch due {d}", "hDayOf": "Day {d} of {n}", "hEggsOf": "eggs ({k})", "hNoBatches": "No eggs in the hatchery yet.", "hCandle": "Candled", "hCandleT": "Candle the eggs", "hCandleHint": "In a dark room, shine a torch through each egg. Clear eggs with no veins are not fertile: take them out.", "hClear": "Clear or bad eggs taken out", "hClearN": "{n} taken out", "hHatch": "Record hatch", "hHatchT": "Record the hatch", "hHatched": "Chicks hatched", "hToFlock": "Start a new flock with these chicks", "hFlockName": "Flock name", "hSoldN": "Chicks sold now (optional)", "hSoldAmt": "Money received (optional)", "hRate": "Hatch rate", "hRateHint": "Hatch rate = chicks hatched ÷ eggs set.", "hFertRate": "of fertile eggs", "hDone": "Hatched", "hToday": "Hatching today", "hLate": "Hatch was due", "hInD": "Hatch in {n} days", "hDoCandle": "Candle the eggs", "hDoLock": "Stop turning the eggs", "hTCandle": "Candle the eggs: {k} ({n} eggs)", "hTLock": "Stop turning the eggs: {k}. Raise the humidity", "hTHatch": "Eggs due to hatch: {k}", "hSaved": "Egg batch saved", "hCandleSaved": "Candling saved", "hHatchSaved": "Hatch saved", "errHEggs": "Enter how many eggs you set.", "errHHatched": "Enter how many chicks hatched.", "errHMore": "That is more than the eggs in this batch.", "hNote": "Typical hatching times: chicken 21 days, duck, guinea fowl and turkey 28, Muscovy duck 35, quail 17. Your breed and incubator may differ by a day or two.", "hActive": "In the hatchery now", "hPast": "Finished batches", "hFlockFrom": "chicks moved to", "hOverall": "Your hatch rate", "hChicksSold": "Chicks sold", "hFlockDefault": "{k} chicks {d}"}); Object.assign(T.fr,{"hatchBtn": "Couvoir", "hatchTitle": "Couvoir", "hatchIntro": "Les œufs que vous faites éclore en couveuse ou sous une poule couveuse. Shemiko calcule le jour d’éclosion et vous rappelle quand mirer les œufs et quand arrêter de les retourner.", "hSet": "Mettre des œufs", "hEditT": "Modifier le lot d’œufs", "hKind": "Type d’œufs", "hHow": "Couvés par", "hInc": "Couveuse", "hHen": "Poule couveuse", "hEggs": "Œufs mis", "hSetOn": "Mis le", "hCost": "Prix des œufs (facultatif)", "hCostHint": "Si vous avez acheté des œufs fécondés, tapez le prix : Shemiko l’ajoute à vos dépenses volailles.", "hDueOn": "éclosion le {d}", "hDayOf": "Jour {d} sur {n}", "hEggsOf": "œufs ({k})", "hNoBatches": "Aucun œuf au couvoir.", "hCandle": "Mirés", "hCandleT": "Mirer les œufs", "hCandleHint": "Dans une pièce sombre, éclairez chaque œuf avec une lampe. Les œufs clairs, sans vaisseaux, ne sont pas fécondés : retirez-les.", "hClear": "Œufs clairs ou abîmés retirés", "hClearN": "{n} retirés", "hHatch": "Noter l’éclosion", "hHatchT": "Noter l’éclosion", "hHatched": "Poussins éclos", "hToFlock": "Créer un nouveau lot avec ces poussins", "hFlockName": "Nom du lot", "hSoldN": "Poussins vendus (facultatif)", "hSoldAmt": "Argent reçu (facultatif)", "hRate": "Taux d’éclosion", "hRateHint": "Taux d’éclosion = poussins éclos ÷ œufs mis.", "hFertRate": "des œufs fécondés", "hDone": "Éclos", "hToday": "Éclosion aujourd’hui", "hLate": "Éclosion prévue le", "hInD": "Éclosion dans {n} jours", "hDoCandle": "Mirer les œufs", "hDoLock": "Arrêter de retourner les œufs", "hTCandle": "Mirer les œufs ({k}, {n} œufs)", "hTLock": "Arrêter de retourner les œufs ({k}) et augmenter l’humidité", "hTHatch": "Éclosion prévue ({k})", "hSaved": "Lot d’œufs enregistré", "hCandleSaved": "Mirage enregistré", "hHatchSaved": "Éclosion enregistrée", "errHEggs": "Indiquez le nombre d’œufs.", "errHHatched": "Indiquez le nombre de poussins éclos.", "errHMore": "C’est plus que les œufs de ce lot.", "hNote": "Durées habituelles : poule 21 jours, canard, pintade et dinde 28, canard de Barbarie 35, caille 17. Votre race et votre couveuse peuvent varier d’un ou deux jours.", "hActive": "Au couvoir", "hPast": "Lots terminés", "hFlockFrom": "poussins mis dans", "hOverall": "Votre taux d’éclosion", "hChicksSold": "Poussins vendus", "hFlockDefault": "Poussins {k} {d}"}); Object.assign(T.sw,{"hatchBtn": "Kutotolesha", "hatchTitle": "Kutotolesha", "hatchIntro": "Mayai unayototolesha kwa mashine au chini ya kuku anayelalia. Shemiko inakadiria siku ya kutotoa na kukukumbusha lini kumulika mayai na lini kuacha kuyageuza.", "hSet": "Weka mayai", "hEditT": "Hariri mayai", "hKind": "Aina ya mayai", "hHow": "Yanatotoleshwa na", "hInc": "Mashine (incubator)", "hHen": "Kuku anayelalia", "hEggs": "Mayai yaliyowekwa", "hSetOn": "Yaliwekwa", "hCost": "Gharama ya mayai (si lazima)", "hCostHint": "Ukinunua mayai ya kutotoa, andika bei na Shemiko itaiongeza kwenye gharama za kuku.", "hDueOn": "kutotoa {d}", "hDayOf": "Siku {d} kati ya {n}", "hEggsOf": "mayai ya {k}", "hNoBatches": "Bado hakuna mayai yanayototoleshwa.", "hCandle": "Nimemulika", "hCandleT": "Mulika mayai", "hCandleHint": "Katika chumba chenye giza, mulika kila yai kwa tochi. Mayai meupe bila mishipa hayana mbegu: yaondoe.", "hClear": "Mayai mabovu yaliyoondolewa", "hClearN": "{n} yameondolewa", "hHatch": "Andika kutotoa", "hHatchT": "Andika kutotoa", "hHatched": "Vifaranga waliototolewa", "hToFlock": "Anzisha kundi jipya na vifaranga hawa", "hFlockName": "Jina la kundi", "hSoldN": "Vifaranga waliouzwa (si lazima)", "hSoldAmt": "Pesa uliyopata (si lazima)", "hRate": "Kiwango cha kutotoa", "hRateHint": "Kiwango = vifaranga ÷ mayai yaliyowekwa.", "hFertRate": "ya mayai yenye mbegu", "hDone": "Yametotolewa", "hToday": "Kutotoa leo", "hLate": "Kutotoa kulitarajiwa", "hInD": "Kutotoa baada ya siku {n}", "hDoCandle": "Mulika mayai", "hDoLock": "Acha kugeuza mayai", "hTCandle": "Mulika mayai ya {k} (mayai {n})", "hTLock": "Acha kugeuza mayai ya {k}, ongeza unyevu", "hTHatch": "Mayai ya {k} yanatarajiwa kutotoa", "hSaved": "Mayai yamehifadhiwa", "hCandleSaved": "Kumulika kumehifadhiwa", "hHatchSaved": "Kutotoa kumehifadhiwa", "errHEggs": "Weka idadi ya mayai.", "errHHatched": "Weka idadi ya vifaranga.", "errHMore": "Ni zaidi ya mayai yaliyopo.", "hNote": "Muda wa kawaida: kuku siku 21, bata, kanga na bata mzinga 28, bata wa Muscovy 35, kware 17. Aina na mashine yako vinaweza kutofautiana kwa siku moja au mbili.", "hActive": "Yanayototoleshwa sasa", "hPast": "Yaliyokamilika", "hFlockFrom": "vifaranga wamehamia", "hOverall": "Kiwango chako cha kutotoa", "hChicksSold": "Vifaranga waliouzwa", "hFlockDefault": "Vifaranga wa {k} {d}"});
 Object.assign(T.en,{"roostL": "How many are males (roosters)? Optional", "roostHint": "Common advice: 1 male for about {r} females if you want fertile eggs for hatching. Hens lay eggs without a rooster.", "roostNow": "You have 1 male for every {x} females.", "hensN": "hens", "roostersN": "roosters", "perRooster": "Per rooster ({c})", "errRoost": "There must be fewer roosters than birds."}); Object.assign(T.fr,{"roostL": "Combien de mâles (coqs) ? Facultatif", "roostHint": "Conseil courant : 1 mâle pour environ {r} femelles si vous voulez des œufs fécondés à couver. Les poules pondent sans coq.", "roostNow": "Vous avez 1 mâle pour {x} femelles.", "hensN": "poules", "roostersN": "coqs", "perRooster": "Par coq ({c})", "errRoost": "Il doit y avoir moins de coqs que d’oiseaux."}); Object.assign(T.sw,{"roostL": "Wangapi ni madume (majogoo)? Si lazima", "roostHint": "Ushauri wa kawaida: dume 1 kwa majike takriban {r} ukitaka mayai ya kutotoa. Kuku hutaga hata bila jogoo.", "roostNow": "Una dume 1 kwa kila majike {x}.", "hensN": "majike", "roostersN": "majogoo", "perRooster": "Kwa jogoo ({c})", "errRoost": "Majogoo lazima wawe wachache kuliko kuku wote."});
 Object.assign(T.en,{"hSexBtn": "🐓 Cockerels", "hSexT": "How many are cockerels?", "hSexL": "Cockerels (young roosters)", "hSexHint": "You can usually tell them apart at about {w} weeks (a rough guide). Shemiko puts this number in the flock as roosters, so the lay rate counts hens only.", "hSexN": "{n} cockerels", "hTSex": "Check which chicks are cockerels: {f}", "hSexSaved": "Saved. The flock now has {n} roosters.", "errSexMore": "That is more than the birds in the flock."}); Object.assign(T.fr,{"hSexBtn": "🐓 Jeunes coqs", "hSexT": "Combien de jeunes coqs ?", "hSexL": "Jeunes coqs (coquelets)", "hSexHint": "On peut en général les reconnaître vers {w} semaines (repère approximatif). Shemiko met ce nombre dans le lot comme coqs, pour que le taux de ponte ne compte que les poules.", "hSexN": "{n} jeunes coqs", "hTSex": "Repérer les jeunes coqs : {f}", "hSexSaved": "Enregistré. Le lot a maintenant {n} coqs.", "errSexMore": "C’est plus que les oiseaux du lot."}); Object.assign(T.sw,{"hSexBtn": "🐓 Majogoo wachanga", "hSexT": "Wangapi ni majogoo wachanga?", "hSexL": "Majogoo wachanga", "hSexHint": "Kwa kawaida unaweza kuwatofautisha karibu wiki {w} (makadirio). Shemiko itaweka idadi hii kwenye kundi kama majogoo, ili kiwango cha kutaga kihesabu majike tu.", "hSexN": "majogoo wachanga {n}", "hTSex": "Tambua majogoo wachanga: {f}", "hSexSaved": "Imehifadhiwa. Kundi lina majogoo {n} sasa.", "errSexMore": "Ni zaidi ya kuku waliopo kwenye kundi."});
+Object.assign(T.en,{"errHFewer": "This batch needs at least {n} eggs (eggs already taken out or hatched).", "errHDate": "This date is before the eggs were set."}); Object.assign(T.fr,{"errHFewer": "Ce lot doit avoir au moins {n} œufs (œufs déjà retirés ou éclos).", "errHDate": "Cette date est avant la mise à couver."}); Object.assign(T.sw,{"errHFewer": "Mayai haya lazima yawe angalau {n} (yaliyoondolewa au kutotolewa tayari).", "errHDate": "Tarehe hii ni kabla mayai hayajawekwa."});
 const LANGS = [['en','English'],['fr','Français'],['sw','Kiswahili'],['bem','Icibemba'],['nya','Chinyanja'],['toi','Chitonga'],['kqn','Kikaonde']];
 const DRAFT_LANGS = ['bem','nya','toi','kqn'];
 Object.assign(T.en,{cbTitle:"Cloud backup",cbOn:"Your farm is copied to your Shemiko account automatically when you are online.",cbLast:"Last copy: {d}",cbNever:"Not backed up yet",cbNow:"Back up now",cbRestore:"Restore from cloud",cbDone:"Farm backed up to the cloud",cbRestored:"Farm restored from the cloud",cbNone:"No cloud backup yet for this account",cbNeedSign:"Sign in to keep a copy of your farm in the cloud.",cbNeedPlus:"Automatic cloud backup comes with Plus.",cbFound:"We found a cloud copy of your farm from {d} ({n} records).",cbUseCloud:"Restore my farm",cbKeep:"Keep what is on this device",cbConfirm:"Tap again: this replaces the records on this device",cbFail:"Backup failed. Shemiko will try again when you are online.",cbSignAgain:"Please sign in again to back up your farm.",cbExample:"The example farm is not backed up. Start your own farm first."});
@@ -935,7 +942,7 @@ function flockStats(f){
   const eggs7=last7.reduce((a,l)=>a+(l.eggs||0),0), eggDay=last7.length?eggs7/7:0;
   const idx=age<0?-1:T.cuts.filter(c=>age>=c).length;
   const sold=S.records.filter(r=>r.plot===f.id&&r.cat==='birdSale').length>0;
-  const roosters=Math.min(f.roosters||0,alive), hens=alive-roosters;
+  const roosters=f.roosters?Math.min(f.roosters,alive,Math.round(f.roosters*alive/Math.max(1,f.birds))):0, hens=alive-roosters;
   return {age,deaths,lost,lastCount,alive,roosters,hens,mort:f.birds?deaths/f.birds:0,feed,eggDay,lay:hens?eggDay/hens:0,idx,toEnd:Math.max(0,T.end-age),endDate:addDays(T.end,new Date(f.start+'T12:00:00')),sold};
 }
 function equipStatus(e){ const next=addDays(e.every,new Date((e.lastService||e.bought)+'T12:00:00')); const d=-daysSince(next);
@@ -996,7 +1003,7 @@ function dueTag(date, done){
 function taskItem(x){
   const p = plotById(x.plot);
   return `<div class="item ${x.done?'done':''}"><button class="tick ${x.done?'on':''}" data-tick="${x.id}" aria-label="✓">✓</button>
-    <div class="main"><div class="t">${esc(x.text)}</div><div class="s">${unitLabel(x.plot)}</div></div>${dueTag(x.date,x.done)}<button class="recedit" data-edittask="${x.id}" aria-label="${esc(t('edit'))}">✎</button></div>`;
+    <div class="main"><div class="t">${esc(x.text)}</div><div class="s">${x.hatch?'🥚 '+t('hatchTitle'):unitLabel(x.plot)}</div></div>${dueTag(x.date,x.done)}<button class="recedit" data-edittask="${x.id}" aria-label="${esc(t('edit'))}">✎</button></div>`;
 }
 function recItem(r){
   const p = plotById(r.plot);
@@ -1655,7 +1662,7 @@ function parseSentence(raw){
   if(!type) type = amount!=null ? 'cost' : 'task';
   const fw = has([...(S.ponds||[]).flatMap(w=>[w.name.toLowerCase(),(w.kind||'').toLowerCase()]).filter(Boolean),'fish','fishes','tilapia','bream','catfish','fingerling','fingerlings','pond','ponds','poisson','poissons','alevin','alevins','samaki','sato','kambale']);
   const lw = has([...(S.herds||[]).flatMap(h=>[h.name.toLowerCase(),(h.kind||'').toLowerCase()]).filter(Boolean),...Object.values(LTYPES).flatMap(x=>x.words)]);
-  const pw = has([...Object.values(PTYPES).filter(x=>x.custom).map(x=>x.en.toLowerCase()),...(S.flocks||[]).map(f=>f.breed).filter(Boolean).map(b=>b.toLowerCase()),'guinea fowl','guinea','turkey','turkeys','quail','quails','pintade','pintades','dinde','dindes','caille','cailles','kanga','kware','orpington','orpingtons','brahma','brahmas','village chicken','village chickens','road runner','road runners','roadrunner','roadrunners','duck','ducks','duckling','ducklings','muscovy','canard','canards','caneton','canetons','bata','chick','chicks','chicken','chickens','broiler','broilers','layer','layers','egg','eggs','tray','trays','poultry','birds','poulet','poulets','poussin','poussins','pondeuse','pondeuses','œufs','oeufs','volaille','volailles']) || PCOSTS.slice(0,4).includes(cat);
+  const pw = has([...Object.values(PTYPES).filter(x=>x.custom).map(x=>x.en.toLowerCase()),...(S.flocks||[]).map(f=>f.breed).filter(Boolean).map(b=>b.toLowerCase()),'guinea fowl','guinea','turkey','turkeys','quail','quails','pintade','pintades','dinde','dindes','caille','cailles','kanga','kware','mzinga','orpington','orpingtons','brahma','brahmas','village chicken','village chickens','road runner','road runners','roadrunner','roadrunners','duck','ducks','duckling','ducklings','muscovy','canard','canards','caneton','canetons','bata','chick','chicks','chicken','chickens','broiler','broilers','layer','layers','egg','eggs','tray','trays','poultry','birds','poulet','poulets','poussin','poussins','pondeuse','pondeuses','œufs','oeufs','volaille','volailles']) || PCOSTS.slice(0,4).includes(cat);
   const ent = fw ? 'fish' : lw ? 'livestock' : pw ? 'poultry' : (S.mode==='poultry' && !plot ? 'poultry' : S.mode==='fish' && !plot ? 'fish' : S.mode==='livestock' && !plot ? 'livestock' : 'crop');
   if(ent==='livestock'){
     plot=''; for(const h of (S.herds||[])){ if(has([h.name.toLowerCase(),(h.kind||'').toLowerCase(),...(LTYPES[h.type]||LTYPES.other).words].filter(Boolean))){ plot=h.id; break; } }
@@ -1671,9 +1678,9 @@ function parseSentence(raw){
   }
   if(ent==='poultry'){
     plot=''; for(const f of (S.flocks||[])){ const T=PTYPES[f.type]; if(has([T.en.toLowerCase(), T.en.toLowerCase().replace(/s$/,''), T.fr.toLowerCase()])){ plot=f.id; break; } }
+    for(const [k,w] of [['orpington',['orpington','orpingtons']],['brahma',['brahma','brahmas']],['guinea',['guinea','pintade','pintades','kanga']],['turkey',['turkey','turkeys','dinde','dindes','bata mzinga','mzinga']],['quail',['quail','quails','caille','cailles','kware']]]){ if(!plot && has(w)){ const G=(S.flocks||[]).find(f=>f.type===k); if(G) plot=G.id; } }
     if(!plot && has(['duck','ducks','duckling','ducklings','muscovy','canard','canards','caneton','canetons','bata','barbarie'])){ const D=(S.flocks||[]).filter(f=>isDuck(f.type));
       const pick = has(['egg','eggs','tray','trays','œufs','oeufs','mayai']) ? D.find(f=>isLay(f.type)) : has(['muscovy','barbarie']) ? D.find(f=>f.type==='muscovy') : D.find(f=>!isLay(f.type)); plot=(pick||D[0]||{}).id||''; }
-    for(const [k,w] of [['orpington',['orpington','orpingtons']],['brahma',['brahma','brahmas']],['guinea',['guinea','pintade','pintades','kanga']],['turkey',['turkey','turkeys','dinde','dindes']],['quail',['quail','quails','caille','cailles','kware']]]){ if(!plot && has(w)){ const G=(S.flocks||[]).find(f=>f.type===k); if(G) plot=G.id; } }
     if(!plot && has(['road runner','road runners','roadrunner','roadrunners','village chicken','village chickens'])){ const V=(S.flocks||[]).find(f=>f.type==='village'); if(V) plot=V.id; }
     if(!plot) for(const f of (S.flocks||[])){ if(f.breed && has([f.breed.toLowerCase()])){ plot=f.id; break; } }
     if(!plot && has(['egg','eggs','tray','trays','œufs','oeufs'])){ const L=(S.flocks||[]).find(f=>isLay(f.type)); if(L) plot=L.id; }
@@ -2140,7 +2147,7 @@ function sheet(kind, pre){
           <div class="two" style="width:100%"><button class="btn small line" data-hcandle="${b.id}">${t('hCandle')}</button><button class="btn small" data-hhatch="${b.id}">${t('hHatch')}</button></div></div>`; }).join(''):`<div class="empty">${t('hNoBatches')}</div>`}</div>
       ${past.length?`<h3 style="margin:12px 0 4px">${t('hPast')}</h3><div class="list">${past.slice(0,8).map(b=>{ const f=flockById(b.flock);
         return `<div class="item"><div class="main"><div class="t">${num(b.hatched)} / ${num(b.eggs)} ${t('hEggsOf').replace('{k}',eggName(b.type))} · ${t('hRate')} ${b.eggs?Math.round(b.hatched/b.eggs*100):0}%</div>
-          <div class="s">${t('hDone')} ${dayLabel(b.hatchedOn)}${b.eggs-(b.clear||0)>0&&b.clear?` · ${Math.round(b.hatched/(b.eggs-b.clear)*100)}% ${t('hFertRate')}`:''}${f?` · ${t('hFlockFrom')} ${esc(f.name)}`:''}${b.cockerels!=null?` · ${t('hSexN').replace('{n}',num(b.cockerels))}`:''}</div>${f||b.hatched?`<button type="button" class="btn small line" style="margin-top:6px" data-hsex="${b.id}">${t('hSexBtn')}</button>`:''}</div><button class="link editlink" data-hedit="${b.id}">✎</button></div>`; }).join('')}</div>`:''}
+          <div class="s">${t('hDone')} ${dayLabel(b.hatchedOn)}${b.eggs-(b.clear||0)>0&&b.clear?` · ${Math.round(b.hatched/(b.eggs-b.clear)*100)}% ${t('hFertRate')}`:''}${f?` · ${t('hFlockFrom')} ${esc(f.name)}`:''}${b.cockerels!=null?` · ${t('hSexN').replace('{n}',num(b.cockerels))}`:''}</div>${(f||b.hatched)&&roostOk(f?f.type:b.type)?`<button type="button" class="btn small line" style="margin-top:6px" data-hsex="${b.id}">${t('hSexBtn')}</button>`:''}</div><button class="link editlink" data-hedit="${b.id}">✎</button></div>`; }).join('')}</div>`:''}
       <div class="muted">${t('hNote')}</div>
       <button type="button" class="btn ghost" data-close>${t('close')}</button></div>`);
     el.querySelector('#h-add').onclick=()=>sheet('hset');
@@ -2163,9 +2170,10 @@ function sheet(kind, pre){
     const q=x=>el.querySelector(x);
     const show=()=>{ const N=INCUB[eggKind(q('#h-type').value)], d=q('#h-set').value||iso(TODAY); q('#h-due').textContent=t('hDueOn').replace('{d}',dayLabel(addDays(N,new Date(d+'T12:00:00'))))+' · '+N+' '+t('days'); };
     q('#h-type').onchange=show; q('#h-set').oninput=show;
-    if(E) editMode(el, t('hEditT'), {'#h-type':E.type,'#h-how':E.how,'#h-eggs':E.eggs,'#h-set':E.set}, ()=>{ S.hatch=S.hatch.filter(b=>b.id!==E.id); S.tasks=S.tasks.filter(x=>!(x.hatch===E.id && !x.done)); }, 0);
+    if(E) editMode(el, t('hEditT'), {'#h-type':E.type,'#h-how':E.how,'#h-eggs':E.eggs,'#h-set':E.set}, ()=>{ S.hatch=S.hatch.filter(b=>b.id!==E.id); S.tasks=S.tasks.filter(x=>!((x.hatch===E.id||x.sexTask===E.id) && !x.done)); }, 0);
     show();
     q('#f').onsubmit=e=>{e.preventDefault(); const n=parseInt(q('#h-eggs').value); if(!(n>0)) return q('#f-err').textContent=t('errHEggs');
+      if(E && (n<=(E.clear||0) || n<(E.hatched||0))) return q('#f-err').textContent=t('errHFewer').replace('{n}',Math.max((E.clear||0)+1,E.hatched||0));
       const o={type:q('#h-type').value,how:q('#h-how').value,eggs:n,set:q('#h-set').value||iso(TODAY)};
       S.hatch=S.hatch||[]; let b=E; if(E) Object.assign(E,o); else { b={id:id(),...o,clear:0,candled:[],hatched:null}; S.hatch.push(b);
         const c=parseFloat((q('#h-cost')||{}).value); if(c>0) S.records.push({id:id(),ent:'poultry',date:o.set,plot:'',type:'cost',cat:'chicks',amount:toX(c),note:`${t('hatchTitle')}: ${n} ${t('hEggsOf').replace('{k}',eggName(o.type))}`}); }
@@ -2180,8 +2188,8 @@ function sheet(kind, pre){
       <div class="err" id="f-err"></div><button class="btn">${t('save')}</button><button type="button" class="btn ghost" data-close>${t('cancel')}</button></form>`);
     const q=x=>el.querySelector(x);
     q('#f').onsubmit=e=>{e.preventDefault(); const n=Math.max(0,parseInt(q('#c-n').value)||0);
-      if((b.clear||0)+n>=b.eggs) return q('#f-err').textContent=t('errHMore');
-      b.clear=(b.clear||0)+n; b.candled=b.candled||[]; b.candled.push(q('#c-date').value||iso(TODAY));
+      if((b.clear||0)+n>b.eggs) return q('#f-err').textContent=t('errHMore'); const cd=q('#c-date').value||iso(TODAY); if(cd<b.set) return q('#f-err').textContent=t('errHDate');
+      b.clear=(b.clear||0)+n; b.candled=b.candled||[]; b.candled.push(cd); if(b.clear>=b.eggs){ b.hatched=0; b.hatchedOn=cd; }
       hTasks(b); save(); render(); sheet('hatchery'); toast(t('hCandleSaved')); };
     return;
   }
@@ -2193,8 +2201,8 @@ function sheet(kind, pre){
       <div class="err" id="f-err"></div><button class="btn">${t('save')}</button><button type="button" class="btn ghost" data-close>${t('cancel')}</button></form>`);
     const q=x=>el.querySelector(x);
     q('#f').onsubmit=e=>{e.preventDefault(); const n=parseInt(q('#s-n').value); if(!(n>=0)) return q('#f-err').textContent=t('errNothing');
-      if(n>max || (f && n>=st.alive && n>0)) return q('#f-err').textContent=t('errSexMore');
-      b.cockerels=n; if(f) f.roosters=n||undefined;
+      if(n>max) return q('#f-err').textContent=t('errSexMore');
+      b.cockerels=n; if(f && roostOk(f.type)) f.roosters=n||undefined;
       (S.tasks||[]).forEach(x=>{ if(x.sexTask===b.id) x.done=true; });
       save(); render(); sheet('hatchery'); toast(t('hSexSaved').replace('{n}',n)); };
     return;
@@ -2217,7 +2225,7 @@ function sheet(kind, pre){
     q('#x-flock').onchange=()=>{ q('#x-fw').hidden=!q('#x-flock').checked; };
     q('#f').onsubmit=e=>{e.preventDefault(); const n=parseInt(q('#x-n').value), sold=Math.max(0,parseInt(q('#x-sold').value)||0), amt=parseFloat(q('#x-amt').value)||0, date=q('#x-date').value||iso(TODAY);
       if(!(n>=0) || q('#x-n').value==='') return q('#f-err').textContent=t('errHHatched');
-      if(n>left) return q('#f-err').textContent=t('errHMore'); if(sold>n) return q('#f-err').textContent=t('errHMore');
+      if(n>left) return q('#f-err').textContent=t('errHMore'); if(sold>n) return q('#f-err').textContent=t('errHMore'); if(date<b.set) return q('#f-err').textContent=t('errHDate');
       b.hatched=n; b.hatchedOn=date; let fid='';
       if(q('#x-flock').checked && n-sold>0){ fid=id(); S.flocks=S.flocks||[]; S.flocks.push({id:fid,name:q('#x-name').value.trim()||t('hFlockDefault').replace('{k}',eggName(b.type)).replace('{d}',dayLabel(date)),type:q('#x-type').value,start:date,birds:n-sold,logs:[]}); b.flock=fid; }
       if(amt>0) S.records.push({id:id(),ent:'poultry',date,plot:'',type:'sale',cat:'birdSale',amount:toX(amt),note:`${t('hChicksSold')}: ${sold||''} ${eggName(b.type)}`.trim()});
@@ -2241,10 +2249,10 @@ function sheet(kind, pre){
       rq('#k-rhint').textContent=(RATIO[k]?t('roostHint').replace('{r}',RATIO[k]):'')+(r>0&&n>r?' '+t('roostNow').replace('{x}',Math.round((n-r)/r*10)/10):''); };
     rq('#k-type').addEventListener('change',showR); rq('#k-roost').oninput=showR; rq('#k-birds').addEventListener('input',showR);
     const E = pre && pre.id ? pre : null, w0 = E ? Math.floor(Math.max(0,daysSince(E.start))/7) : 0;
-    if(E) editMode(el, t('editFlock'), {'#k-name':E.name,'#k-type':E.type,'#k-birds':E.birds,'#k-roost':E.roosters||'','#k-breed':E.breed||'','#k-weeks':w0}, ()=>{ unlinkUnit(E.id); S.flocks=S.flocks.filter(x=>x.id!==E.id); }, recCount(E.id));
+    if(E) editMode(el, t('editFlock'), {'#k-name':E.name,'#k-type':E.type,'#k-birds':E.birds,'#k-roost':E.roosters||'','#k-breed':E.breed||'','#k-weeks':w0}, ()=>{ S.tasks=S.tasks.filter(x=>!(x.sexTask && x.plot===E.id && !x.done)); unlinkUnit(E.id); S.flocks=S.flocks.filter(x=>x.id!==E.id); }, recCount(E.id));
     showHatch(); showR();
     el.querySelector('#f').onsubmit=e=>{e.preventDefault(); const v=s=>el.querySelector(s).value.trim(), err=el.querySelector('#f-err'), n=parseInt(v('#k-birds')), ro=roostOk(v('#k-type'))?Math.max(0,parseInt(v('#k-roost'))||0):0;
-      if(!v('#k-name')) return err.textContent=t('errFlockName'); if(!(n>0)) return err.textContent=t('errBirds'); if(ro>=n) return err.textContent=t('errRoost');
+      if(!v('#k-name')) return err.textContent=t('errFlockName'); if(!(n>0)) return err.textContent=t('errBirds'); if(ro>n) return err.textContent=t('errRoost');
       const o={name:v('#k-name'),type:v('#k-type'),roosters:ro||undefined,breed:v('#k-breed').replace(/[~;|]/g,' ')||undefined,start:E&&wk()===w0?E.start:hatch(),birds:n};
       S.flocks=S.flocks||[]; if(E) Object.assign(E,o); else S.flocks.push({id:id(),...o,logs:[]}); tab='plots'; done(t('flockSaved'));};
     return;
@@ -2815,16 +2823,17 @@ const unD6 = s => '20'+s.slice(0,2)+'-'+s.slice(2,4)+'-'+s.slice(4,6);
 const clean = s => String(s||'').replace(/[|;~]/g,' ').slice(0,24);
 function encode(){
   const pi = {}; S.plots.forEach((p,i)=>pi[p.id]=i+1); (S.flocks||[]).forEach((f,i)=>pi[f.id]=i+1); (S.ponds||[]).forEach((w,i)=>pi[w.id]=i+1); (S.orchards||[]).forEach((o,i)=>pi[o.id]=i+1); (S.herds||[]).forEach((h,i)=>pi[h.id]=i+1);
-  const F = (S.flocks||[]).map(f=>[clean(f.name),PTYPES[f.type].code,d6(f.start),f.birds,flockStats(f).deaths,flockStats(f).lost,clean(f.breed||'')].join('~')).join(';');
+  const F = (S.flocks||[]).map(f=>[clean(f.name),PTYPES[f.type].code,d6(f.start),f.birds,flockStats(f).deaths,flockStats(f).lost,clean(f.breed||''),f.roosters||''].join('~')).join(';');
   const P = S.plots.map(p=>[clean(p.name),CROPS[p.crop].code,p.ha,d6(p.planted)].join('~')).join(';');
   const R = S.records.map(r=>[d6(r.date),pi[r.plot]||0,(r.type==='cost'?'D':'V')+(entOf(r)==='poultry'?'P':entOf(r)==='fish'?'F':entOf(r)==='livestock'?'L':orchardById(r.plot)?'O':''),CATS[r.cat].code,r.amount].join('~')).join(';');
   const L = S.loans.map(l=>[clean(l.lender),l.principal,l.rate,d6(l.start),d6(l.due),l.repaid.reduce((a,x)=>a+x.amount,0)].join('~')).join(';');
-  const K = S.tasks.filter(x=>!x.done).map(x=>[d6(x.date),pi[x.plot]||0,clean(x.text),x.ent==='poultry'?'P':x.ent==='fish'?'F':x.ent==='livestock'?'L':orchardById(x.plot)?'O':''].join('~')).join(';');
+  const K = S.tasks.filter(x=>!x.done&&!x.hatch).map(x=>[d6(x.date),pi[x.plot]||0,clean(x.text),x.ent==='poultry'?'P':x.ent==='fish'?'F':x.ent==='livestock'?'L':orchardById(x.plot)?'O':''].join('~')).join(';');
   const B = COSTS.map(k=>(S.budget||{})[k]||0).join('~');
   const Q = PCOSTS.map(k=>(S.budgetP||{})[k]||0).join('~');
   const CC = (S.customCrops||[]).map(c=>[clean(c.name),c.key,c.days,c.yield,Math.round(c.price*100)/100].join('~')).join(';');
   const CB = (S.customBirds||[]).map(b=>[clean(b.name),b.key,b.purpose[0],b.end,Math.round(b.price*100)/100,Math.round(b.eggPrice*100)/100,b.layRate].join('~')).join(';');
-  const M = Object.entries(S.prices||{}).filter(([k])=>PTYPES[k]).map(([k,o])=>[PTYPES[k].code,o.bird!=null?Math.round(o.bird*100)/100:'',o.egg!=null?Math.round(o.egg*100)/100:''].join('~')).join(';');
+  const M = Object.entries(S.prices||{}).filter(([k])=>PTYPES[k]).map(([k,o])=>[PTYPES[k].code,o.bird!=null?Math.round(o.bird*100)/100:'',o.egg!=null?Math.round(o.egg*100)/100:'',o.roost!=null?Math.round(o.roost*100)/100:''].join('~')).join(';');
+  const E = (S.hatch||[]).filter(b=>b.hatched==null&&PTYPES[b.type]).map(b=>[PTYPES[b.type].code,b.how==='hen'?'h':'i',b.eggs,d6(b.set),b.clear||0,(b.candled||[]).length].join('~')).join(';');
   const N = Object.entries(S.cropPrices||{}).filter(([k])=>CROPS[k]).map(([k,v])=>[CROPS[k].code,Math.round(v*100)/100].join('~')).join(';');
   const Wp = (S.ponds||[]).map(w=>{ const s=pondStats(w); return [clean(w.name),(FTYPES[w.sp]||FTYPES.other).code,d6(w.start),w.stocked,s.deaths,s.harvN,Math.round(s.harvKg*10)/10,w.size||0,clean(w.kind||''),w.type==='cage'?1:0].join('~'); }).join(';');
   const X = Object.entries(S.fishPrices||{}).filter(([k])=>FTYPES[k]).map(([k,v])=>[FTYPES[k].code,Math.round(v*100)/100].join('~')).join(';');
@@ -2836,7 +2845,7 @@ function encode(){
   const A = (S.herds||[]).flatMap((h,hi)=>(h.animals||[]).map(a=>{ const i=animalInfo(h,a); return [hi+1,clean(a.tag),a.sex,a.born?d6(a.born):'',a.mated?d6(a.mated):'',i.last?d6(i.last.date):'',i.last?clean(i.last.what):'',i.next?d6(i.next):''].join('~'); })).join(';');
   const ST = (S.stock||[]).map(x=>[clean(x.name),x.kind,x.unit,x.ent,stockStats(x).qty,x.low||0,x.autoFeed?1:0].join('~')).join(';');
   const Z = Object.entries(S.fruitPrices||{}).filter(([k])=>FRUITS[k]).map(([k,v])=>[FRUITS[k].code,Math.round(v*100)/100].join('~')).join(';');
-  const body = `P${P}|F${F}|R${R}|L${L}|K${K}|B${B}|Q${Q}|C${CC}|D${CB}${M?'|M'+M:''}${N?'|N'+N:''}${Wp?'|W'+Wp:''}${X?'|X'+X:''}${Y.replace(/[0~]/g,'')?'|Y'+Y:''}${O?'|O'+O:''}${Z?'|Z'+Z:''}${H?'|H'+H:''}${A?'|A'+A:''}${ST?'|S'+ST:''}${J?'|J'+J:''}${G.replace(/[0~]/g,'')?'|G'+G:''}`;
+  const body = `P${P}|F${F}|R${R}|L${L}|K${K}|B${B}|Q${Q}|C${CC}|D${CB}${M?'|M'+M:''}${N?'|N'+N:''}${Wp?'|W'+Wp:''}${X?'|X'+X:''}${Y.replace(/[0~]/g,'')?'|Y'+Y:''}${O?'|O'+O:''}${Z?'|Z'+Z:''}${H?'|H'+H:''}${A?'|A'+A:''}${ST?'|S'+ST:''}${J?'|J'+J:''}${G.replace(/[0~]/g,'')?'|G'+G:''}${E?'|E'+E:''}`;
   const size = 140, parts=[]; for(let i=0;i<body.length;i+=size) parts.push(body.slice(i,i+size));
   return parts.map((p,i)=>`SHM3 ${i+1}/${parts.length} ${p}`);
 }
@@ -2851,7 +2860,7 @@ function decode(text){
   const customBirds = rows(sec.D).map(r=>({name:r[0],key:r[1],purpose:{m:'meat',e:'eggs',b:'both'}[r[2]]||'meat',end:+r[3],price:+r[4],eggPrice:+r[5],layRate:+r[6]}));
   applyCustom(customCrops, customBirds);
   const plots = rows(sec.P).map((r,i)=>({id:'p'+(i+1),name:r[0],crop:cropByCode(r[1])||'maize',ha:+r[2],planted:unD6(r[3])}));
-  const flocks = rows(sec.F).map((r,i)=>({id:'f'+(i+1),breed:r[6]||undefined,name:r[0],type:Object.keys(PTYPES).find(k=>PTYPES[k].code===r[1])||'broiler',start:unD6(r[2]),birds:+r[3],logs:[...(+r[4]?[{date:unD6(r[2]),deaths:+r[4],feed:0,eggs:0}]:[]),...(+r[5]?[{date:unD6(r[2]),lost:+r[5],deaths:0,feed:0,eggs:0}]:[])]}));
+  const flocks = rows(sec.F).map((r,i)=>({id:'f'+(i+1),breed:r[6]||undefined,name:r[0],type:Object.keys(PTYPES).find(k=>PTYPES[k].code===r[1])||'broiler',start:unD6(r[2]),birds:+r[3],roosters:+r[7]||undefined,logs:[...(+r[4]?[{date:unD6(r[2]),deaths:+r[4],feed:0,eggs:0}]:[]),...(+r[5]?[{date:unD6(r[2]),lost:+r[5],deaths:0,feed:0,eggs:0}]:[])]}));
   const records = rows(sec.R).map(r=>{ const pp=r[2].endsWith('P'), pf=r[2].endsWith('F'), po=r[2].endsWith('O'), pl=r[2].endsWith('L'); return {id:id(),ent:pp?'poultry':pf?'fish':pl?'livestock':'crop',date:unD6(r[0]),plot:+r[1]?(pl?'h':po?'o':pf?'w':pp?'f':'p')+r[1]:'',type:r[2][0]==='D'?'cost':'sale',cat:catByCode(r[3])||'other',amount:+r[4],note:''}; });
   const loans = rows(sec.L).map(r=>({id:id(),lender:r[0],principal:+r[1],rate:+r[2],start:unD6(r[3]),due:unD6(r[4]),repaid:+r[5]?[{date:unD6(r[3]),amount:+r[5]}]:[]}));
   const tasks = rows(sec.K).map(r=>({id:id(),ent:r[3]==='P'?'poultry':r[3]==='F'?'fish':r[3]==='L'?'livestock':'crop',date:unD6(r[0]),plot:+r[1]?(r[3]==='P'?'f':r[3]==='F'?'w':r[3]==='O'?'o':r[3]==='L'?'h':'p')+r[1]:'',text:r[2],done:false}));
@@ -2869,10 +2878,11 @@ function decode(text){
   const livePrices={}; rows(sec.J).forEach(r=>{ const k=Object.keys(LTYPES).find(k=>LTYPES[k].code===r[0]); if(!k) return; const o={}; if(r[1]!=='') o.head=+r[1]; if(r[2]!=='') o.milk=+r[2]; livePrices[k]=o; });
   const gv=(sec.G||'').split('~'); const budgetL={}; LCOSTS.forEach((k,i)=>budgetL[k]=+gv[i]||0);
   if(!plots.length && !records.length && !flocks.length && !ponds.length && !orchards.length && !herds.length) throw 0;
-  const prices={}; rows(sec.M).forEach(r=>{ const k=Object.keys(PTYPES).find(k=>PTYPES[k].code===r[0]); if(!k) return; const o={}; if(r[1]!=='') o.bird=+r[1]; if(r[2]!=='') o.egg=+r[2]; prices[k]=o; });
+  const prices={}; rows(sec.M).forEach(r=>{ const k=Object.keys(PTYPES).find(k=>PTYPES[k].code===r[0]); if(!k) return; const o={}; if(r[1]!=='') o.bird=+r[1]; if(r[2]!=='') o.egg=+r[2]; if(r[3]!=null&&r[3]!=='') o.roost=+r[3]; prices[k]=o; });
+  const hatch = rows(sec.E).map((r,i)=>({id:'e'+(i+1),type:Object.keys(PTYPES).find(k=>PTYPES[k].code===r[0])||'village',how:r[1]==='h'?'hen':'inc',eggs:+r[2]||0,set:unD6(r[3]),clear:+r[4]||0,candled:Array(+r[5]||0).fill(unD6(r[3])),hatched:null})).filter(b=>b.eggs>0);
   const cropPrices={}; rows(sec.N).forEach(r=>{ const k=cropByCode(r[0]); if(k) cropPrices[k]=+r[1]; });
   const stock = rows(sec.S).map((r,i)=>({id:'s'+(i+1),name:r[0],kind:SKINDS[r[1]]?r[1]:'other',unit:SUNITS.includes(r[2])?r[2]:'kg',ent:r[3]||'all',qty:+r[4]||0,low:+r[5]||0,autoFeed:r[6]==='1',logs:[]}));
-  return {stock,herds,livePrices,budgetL,orchards,fruitPrices,ponds,fishPrices,budgetF,prices,cropPrices,plots,flocks,records,loans,tasks,budget,budgetP,customCrops,customBirds,typeSeq:customCrops.length+customBirds.length+(S.typeSeq||0)};
+  return {hatch,stock,herds,livePrices,budgetL,orchards,fruitPrices,ponds,fishPrices,budgetF,prices,cropPrices,plots,flocks,records,loans,tasks,budget,budgetP,customCrops,customBirds,typeSeq:customCrops.length+customBirds.length+(S.typeSeq||0)};
 }
 async function copyText(txt, btn){
   try{ await navigator.clipboard.writeText(txt); btn.textContent=t('copied'); }
@@ -2898,7 +2908,7 @@ function backupSheet(){
     <button type="button" class="btn ghost" data-close>${t('cancel')}</button>`);
   el.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(msgs[+b.dataset.copy],b));
   el.querySelector('#markSent').onclick=()=>{ S.lastBackup=iso(TODAY); done(t('markedDone')); };
-  el.querySelector('#doRestore').onclick=()=>{ try{ const d=decode(el.querySelector('#restoreTxt').value); Object.assign(S,d,{example:false}); tab='today'; done(t('restored')); } catch(e){ el.querySelector('#rErr').textContent=t('restoreErr'); } };
+  el.querySelector('#doRestore').onclick=()=>{ try{ const d=decode(el.querySelector('#restoreTxt').value); Object.assign(S,d,{example:false}); (S.hatch||[]).forEach(hTasks); tab='today'; done(t('restored')); } catch(e){ el.querySelector('#rErr').textContent=t('restoreErr'); } };
 }
 
 /* ---------- Events ---------- */
@@ -2954,7 +2964,7 @@ document.addEventListener('click', e=>{
   else if(b.dataset.lang){ S.lang=b.dataset.lang; save(); render(); }
   else if(b.dataset.fin){ finTab=b.dataset.fin; render(); }
   else if(b.dataset.filter){ moneyFilter=b.dataset.filter; render(); }
-  else if(b.dataset.tick){ const x=S.tasks.find(q=>q.id===b.dataset.tick); x.done=!x.done; save(); render(); }
+  else if(b.dataset.tick){ const x=S.tasks.find(q=>q.id===b.dataset.tick); x.done=!x.done; if(x.done && x.hk==='candle'){ const hb=(S.hatch||[]).find(q=>q.id===x.hatch); if(hb && hb.hatched==null){ hb.candled=hb.candled||[]; hb.candled.push(iso(TODAY)); } } save(); render(); }
   else if(b.dataset.repay) sheet('repay', b.dataset.repay);
   else if(b.id==='fab') sheet(isC()?'addMember':'record');
   else if(b.id==='addPlot') sheet('plot');
@@ -2985,7 +2995,7 @@ if(NATIVE && NATIVE.App){ NATIVE.App.addListener('backButton', ()=>{
 if(WIDE.matches) tab='home';
 setTimeout(()=>{ loadLicence(); if(!S.account && !S.skipLogin) sheet('login'); else if(S.account) setTimeout(()=>{ cloudCheck(false); cloudBackup(false); }, 2500); }, 0);
 // Anonymous visit counter: one small note per device per day (date, phone/computer, language, sections used). No names, records or places.
-const APP_V='0.16.9';
+const APP_V='0.16.10';
 async function countVisit(){ try{ if(!serverOn() || !navigator.onLine) return; const today=new Date().toISOString().slice(0,10); let st={}; try{ st=JSON.parse(localStorage.getItem('shm_visit')||'{}'); }catch(e){}
     if(st.day===today) return; if(!st.dev){ const a=new Uint8Array(12); crypto.getRandomValues(a); st.dev='d'+[...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
     const secs = S.example ? ['example'] : [...new Set((S.records||[]).map(r=>{ try{ return entOf(r); }catch(e){ return null; } }).filter(Boolean))].slice(0,8);
