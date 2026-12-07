@@ -52,6 +52,7 @@ h2{font-size:1.15rem;font-weight:700}
 .iconbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;font:700 .78rem var(--body);padding:5px 11px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
 .iconbtn svg{width:14px;height:14px}
 header.top{display:flex;flex-direction:column;gap:2px}
+.btn.addtop{width:100%;min-height:54px;font-size:1.1rem;font-weight:700;margin:4px 0 10px}
 .demo{font-size:.9rem;color:var(--ink);display:flex;flex-direction:column;gap:10px;align-items:stretch;background:rgba(226,169,58,.14);border:1px solid rgba(226,169,58,.55);border-radius:14px;padding:12px 14px;margin:6px 0 4px}
 .demo button{background:#1B2350;border:0;color:#fff;font:inherit;font-size:1.05rem;font-weight:700;min-height:50px;padding:12px 16px;border-radius:12px;cursor:pointer;width:100%}.demo button:active{transform:scale(.98)}[data-theme=dark] .demo button{background:#E2A93A;color:#1B2350}.demo button.armed,[data-theme=dark] .demo button.armed{background:#B5532E;color:#fff}
 
@@ -431,7 +432,7 @@ const PCOSTS=['chicks','feed','vacc','housing','labour','equip','transport','oth
 const PTYPES = {
   broiler:{en:'Broilers',fr:'Poulets de chair',code:'BRO',end:42,birdPrice:95,stages:{en:['Chicks','Growing','Finishing','Ready to sell'],fr:['Poussins','Croissance','Finition','Prêts à vendre']},cuts:[14,28,42]},
   layer:{en:'Layers',fr:'Pondeuses',code:'LAY',end:140,eggPrice:2.5,layRate:0.8,stages:{en:['Chicks','Growers','Point of lay','Laying'],fr:['Poussins','Poulettes','Début de ponte','En ponte']},cuts:[42,126,140]},
-  village:{en:'Road runners (village chickens)',fr:'Road runners (poulets villageois)',code:'VIL',end:150,birdPrice:120,stages:{en:['Chicks','Growing','Ready to sell'],fr:['Poussins','Croissance','Prêts à vendre']},cuts:[30,150]},
+  village:{en:'Village chickens (road runners)',fr:'Poulets villageois (road runners)',code:'VIL',end:150,birdPrice:120,stages:{en:['Chicks','Growing','Ready to sell'],fr:['Poussins','Croissance','Prêts à vendre']},cuts:[30,150]},
   duck:{en:'Meat ducks (Pekin)',fr:'Canards de chair (Pékin)',code:'DUK',duck:true,end:56,birdPrice:150,stages:{en:['Ducklings','Growing','Finishing','Ready to sell'],fr:['Canetons','Croissance','Finition','Prêts à vendre']},cuts:[21,42,56]},
   muscovy:{en:'Muscovy ducks',fr:'Canards de Barbarie',code:'MUS',duck:true,end:84,birdPrice:180,stages:{en:['Ducklings','Growing','Ready to sell'],fr:['Canetons','Croissance','Prêts à vendre']},cuts:[28,84]},
   layduck:{en:'Laying ducks',fr:'Canes pondeuses',code:'DLY',duck:true,end:140,eggPrice:4,layRate:0.7,stages:{en:['Ducklings','Growing','Point of lay','Laying'],fr:['Canetons','Croissance','Début de ponte','En ponte']},cuts:[21,120,140]}
@@ -492,7 +493,7 @@ Object.assign(PTYPES.muscovy,{sw:'Bata wa Muscovy'}); PTYPES.muscovy.stages.sw=[
 Object.assign(PTYPES.layduck,{sw:'Bata wa mayai'}); PTYPES.layduck.stages.sw=['Vifaranga vya bata','Wanakua','Karibu kutaga','Wanataga'];
 Object.assign(CATS.fingerlings,{sw:'Vifaranga vya samaki'}); Object.assign(CATS.pond,{sw:'Bwawa na maji'}); Object.assign(CATS.fishSale,{sw:'Mauzo ya samaki'});
 Object.assign(CATS.stock,{sw:'Kununua wanyama'}); Object.assign(CATS.dip,{sw:'Kuogesha na kupe'}); Object.assign(CATS.animalSale,{sw:'Mauzo ya wanyama'}); Object.assign(CATS.milkSale,{sw:'Mauzo ya maziwa'});
-Object.assign(PTYPES.village,{sw:'Road runners (kuku wa kienyeji)'}); PTYPES.village.stages.sw=['Vifaranga','Wanakua','Tayari kuuzwa'];
+Object.assign(PTYPES.village,{sw:'Kuku wa kienyeji (road runners)'}); PTYPES.village.stages.sw=['Vifaranga','Wanakua','Tayari kuuzwa'];
 const isLay = k => !!(PTYPES[k]||{}).lay;
 const hasBirdPrice = k => !isLay(k) || PTYPES[k].purpose==='both';
 function applyPrices(){ Object.keys(PTYPES).forEach(k=>{ const T=PTYPES[k]; if(!('_bp' in T)){ T._bp=T.birdPrice??null; T._ep=T.eggPrice??null; }
@@ -1173,7 +1174,7 @@ function viewFlocks(){
   const fl = !(hasD&&hasC)||birdFilter==='all' ? all : all.filter(f=>isDuck(f.type)===(birdFilter==='duck'));
   const alive=fl.reduce((a,f)=>a+flockStats(f).alive,0);
   const chips = hasD&&hasC ? `<div class="seg" role="group" aria-label="${t('birdType')}">${[['all','fAll'],['chicken','fChickens'],['duck','fDucks']].map(([k,l])=>`<button class="${birdFilter===k?'on':''}" data-bf="${k}">${t(l)}</button>`).join('')}</div>` : '';
-  return header(t('myFlocks')) + chips + `<div class="muted">${fl.length} ${t('flocksN')} · <span class="num">${num(alive)}</span> ${t('birds')}</div>
+  return header(t('myFlocks')) + `<button class="btn addtop" id="addFlockTop">＋ ${t('addFlock')}</button>` + chips + `<div class="muted">${fl.length} ${t('flocksN')} · <span class="num">${num(alive)}</span> ${t('birds')}</div>
   <div class="plots">${fl.map(f=>{
     const T=PTYPES[f.type], s=flockStats(f), m=plotMoney(f.id), stg=(T.stages[S.lang]||T.stages.en);
     const tag = isLay(f.type) ? (s.idx>=3?`<span class="due ok">${stg[3]}</span>`:`<span class="due later">${t('layIn')} ${s.toEnd} ${t('days')}</span>`)
@@ -2757,7 +2758,7 @@ document.addEventListener('click', e=>{
   else if(b.dataset.log!==undefined) sheet('log', b.dataset.log||null);
   else if(b.dataset.count) sheet('count', b.dataset.count);
   else if(b.dataset.bf){ birdFilter=b.dataset.bf; render(); }
-  else if(b.id==='addFlock') sheet('flock');
+  else if(b.id==='addFlock'||b.id==='addFlockTop') sheet('flock');
   else if(b.id==='myPrices') sheet('prices');
   else if(b.id==='cropPrices') sheet('cropPrices');
   else if(b.id==='fishPrices') sheet('fishPrices');
@@ -2828,7 +2829,7 @@ if(NATIVE && NATIVE.App){ NATIVE.App.addListener('backButton', ()=>{
 if(WIDE.matches) tab='home';
 setTimeout(()=>{ loadLicence(); if(!S.account && !S.skipLogin) sheet('login'); else if(S.account) setTimeout(()=>{ cloudCheck(false); cloudBackup(false); }, 2500); }, 0);
 // Anonymous visit counter: one small note per device per day (date, phone/computer, language, sections used). No names, records or places.
-const APP_V='0.16.3';
+const APP_V='0.16.4';
 async function countVisit(){ try{ if(!serverOn() || !navigator.onLine) return; const today=new Date().toISOString().slice(0,10); let st={}; try{ st=JSON.parse(localStorage.getItem('shm_visit')||'{}'); }catch(e){}
     if(st.day===today) return; if(!st.dev){ const a=new Uint8Array(12); crypto.getRandomValues(a); st.dev='d'+[...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
     const secs = S.example ? ['example'] : [...new Set((S.records||[]).map(r=>{ try{ return entOf(r); }catch(e){ return null; } }).filter(Boolean))].slice(0,8);
